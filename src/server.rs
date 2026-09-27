@@ -1051,18 +1051,16 @@ impl Builder {
     }
 
     /// Sets a connection-level budget for limiting memory overhead from
-    /// received small DATA frames.
+    /// received DATA frames.
     ///
     /// HTTP/2 flow control accounts for DATA payload bytes, but not the
     /// additional memory required to buffer each DATA frame. An excessive
     /// number of small frames may therefore consume disproportionate memory.
     ///
-    /// Small DATA frames consume this budget. The budget is restored when
-    /// buffered frames are consumed by the application, while sufficiently
-    /// large frames may also restore budget. Each stream starts with an
-    /// allowance for one empty DATA frame without END_STREAM. Receiving
-    /// nonempty DATA for delivery restores that allowance. Additional empty
-    /// frames count toward a separate connection-wide limit.
+    /// Each buffered DATA frame consumes 256 bytes until it is removed. Each
+    /// stream starts with an allowance for one empty DATA frame without
+    /// END_STREAM; receiving nonempty DATA restores that allowance, and
+    /// additional empty frames count toward a separate connection-wide limit.
     ///
     /// When this budget is exhausted, the connection is closed with
     /// `ENHANCE_YOUR_CALM`.

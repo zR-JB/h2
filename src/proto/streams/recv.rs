@@ -69,7 +69,6 @@ pub(super) enum Event {
 #[derive(Debug)]
 pub(super) struct DataEvent {
     pub(super) payload: Bytes,
-    pub(super) is_budgeted: bool,
 }
 
 #[derive(Debug)]
@@ -82,11 +81,6 @@ pub(super) enum RecvHeaderBlockError {
 pub(crate) enum Open {
     PushPromise,
     Headers,
-}
-
-pub(super) enum DataFrameAccounting {
-    Charge,
-    UseEmptyDataAllowance,
 }
 
 impl Recv {
@@ -668,7 +662,8 @@ impl Recv {
         &mut self,
         frame: frame::Data,
         stream: &mut store::Ptr,
-    ) -> Result<DataFrameAccounting, Error> {
+        counts: &mut Counts,
+    ) -> Result<(), Error> {
         // could include padding
         let sz = frame.flow_controlled_len();
 
@@ -702,7 +697,7 @@ impl Recv {
                 "recv_data; frame ignored on locally reset {:?} for some time",
                 stream.id,
             );
-            return self.ignore_data(sz).map(|()| DataFrameAccounting::Charge);
+            return self.ignore_data(sz);
         }
 
         // Ensure that there is enough capacity on the connection before acting
@@ -754,7 +749,7 @@ impl Recv {
                 stream.id,
             );
             self.release_connection_capacity(sz, &mut None);
-            return Ok(DataFrameAccounting::Charge);
+            return Ok(());
         }
 
         // Update stream level flow control
@@ -784,10 +779,11 @@ impl Recv {
         // message. Padding has already been accounted for and released above,
         // so there is no event to pass to the user.
         if frame.payload().is_empty() && !frame.is_end_stream() {
-            return Ok(if std::mem::take(&mut stream.allow_empty_data) {
-                DataFrameAccounting::UseEmptyDataAllowance
-            } else {
-                DataFrameAccounting::Charge
+            if std::mem::take(&mut stream.allow_empty_data) {
+                return Ok(());
+            }
+            return counts.record_empty_data_frame().map_err(|_| {
+                Error::library_go_away_data(Reason::ENHANCE_YOUR_CALM, "too_many_data_frames")
             });
         }
 
@@ -795,17 +791,19 @@ impl Recv {
             stream.allow_empty_data = true;
         }
 
-        let is_budgeted = !frame.is_end_stream();
+        counts.record_data_frame().map_err(|_| {
+            Error::library_go_away_data(Reason::ENHANCE_YOUR_CALM, "too_many_data_frames")
+        })?;
+        let payload = frame.into_payload();
         let event = Event::Data(DataEvent {
-            payload: frame.into_payload(),
-            is_budgeted,
+            payload: Bytes::copy_from_slice(&payload),
         });
 
         // Push the frame onto the recv buffer
         stream.pending_recv.push_back(&mut self.buffer, event);
         stream.notify_recv();
 
-        Ok(DataFrameAccounting::Charge)
+        Ok(())
     }
 
     pub fn ignore_data(&mut self, sz: WindowSize) -> Result<(), Error> {
@@ -991,9 +989,7 @@ impl Recv {
         let mut to_release: WindowSize = 0;
         while let Some(event) = stream.pending_recv.pop_front(&mut self.buffer) {
             if let Event::Data(data) = &event {
-                if data.is_budgeted {
-                    counts.release_data_frame(data.payload.len());
-                }
+                counts.release_data_frame();
                 to_release = to_release
                     .saturating_add(data.payload.len() as WindowSize)
                     .min(stream.in_flight_recv_data);
@@ -1340,7 +1336,6 @@ mod tests {
                 &mut recv.buffer,
                 Event::Data(DataEvent {
                     payload: data.clone(),
-                    is_budgeted: true,
                 }),
             );
         }
