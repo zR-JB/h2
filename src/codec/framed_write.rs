@@ -396,6 +396,7 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();
             let (start, started) = tokio::sync::oneshot::channel();
+            let (received, response_read) = tokio::sync::oneshot::channel();
             let value = HeaderValue::from_str(&"a".repeat(26_196)).unwrap();
             let expected = value.clone();
             let server = tokio::spawn(async move {
@@ -420,6 +421,7 @@ mod tests {
                     writer.encoder.buf.get_ref().capacity(),
                     DEFAULT_BUFFER_CAPACITY
                 );
+                response_read.await.unwrap();
             });
             let socket = TcpStream::connect(address).await.unwrap();
             let (mut sender, connection) = crate::client::Builder::new()
@@ -431,6 +433,7 @@ mod tests {
             let (response, _) = sender.send_request(Request::new(()), true).unwrap();
             start.send(()).unwrap();
             assert_eq!(response.await.unwrap().headers()["x-pad"], expected);
+            received.send(()).unwrap();
             server.await.unwrap();
             driver.abort();
         })
