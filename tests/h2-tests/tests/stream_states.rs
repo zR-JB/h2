@@ -173,7 +173,13 @@ async fn allow_nonconsecutive_empty_frames_from_gcp() {
     };
 
     let h2 = async move {
-        let (mut client, mut h2) = client::handshake(io).await.unwrap();
+        // The fork budgets every buffered DATA event, and `h2.run` buffers all
+        // `CYCLES + 1` non-empty frames before `try_collect` drains them.
+        let (mut client, mut h2) = client::Builder::new()
+            .data_frame_budget((CYCLES + 1) * 256)
+            .handshake::<_, Bytes>(io)
+            .await
+            .unwrap();
         let request = Request::builder()
             .uri("https://http2.akamai.com/")
             .body(())

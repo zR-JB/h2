@@ -198,7 +198,7 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for FailingClose<T> {
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         if self
             .flush_at
-            .map_or(false, |offset| self.bytes_read >= offset)
+            .is_some_and(|offset| self.bytes_read >= offset)
         {
             Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()))
         } else {

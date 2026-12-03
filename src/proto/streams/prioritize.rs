@@ -646,8 +646,7 @@ impl Prioritize {
             InFlightData::Drop => {
                 let mut stream = store.resolve(key);
                 stream.buffered_send_frames -= 1;
-                let is_reset = stream.is_pending_reset_expiration();
-                counts.transition_after(stream, is_reset);
+                counts.transition_after(stream);
                 return false;
             }
             InFlightData::DataFrame(k) => {
@@ -676,8 +675,7 @@ impl Prioritize {
         let mut stream = store.resolve(key);
         stream.buffered_send_frames -= 1;
         stream.notify_capacity();
-        let is_reset = stream.is_pending_reset_expiration();
-        counts.transition_after(stream, is_reset);
+        counts.transition_after(stream);
         false
     }
 
