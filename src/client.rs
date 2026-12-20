@@ -1533,6 +1533,9 @@ impl ResponseFuture {
 
     /// Polls for informational responses (1xx status codes).
     ///
+    /// A stream resets if its queued 1xx responses exceed 16 or their decoded headers
+    /// exceed the smaller of 1 MiB and the configured header list limit.
+    ///
     /// This method should be called before polling the main response future
     /// to check for any informational responses that have been received.
     ///

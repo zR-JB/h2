@@ -294,6 +294,10 @@ impl Headers {
         block.charge.try_add(budget, bytes)
     }
 
+    pub(crate) fn decoded_size(&self) -> usize {
+        self.header_block.decode_state.decoded_size
+    }
+
     pub fn into_parts(self) -> (Pseudo, HeaderMap) {
         (self.header_block.pseudo, self.header_block.fields)
     }

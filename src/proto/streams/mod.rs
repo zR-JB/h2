@@ -48,6 +48,8 @@ pub struct Config {
     /// Max amount of DATA bytes to buffer per stream.
     pub local_max_buffer_size: usize,
 
+    pub max_header_list_size: Option<u32>,
+
     /// The stream ID to start the next local stream with
     pub local_next_stream_id: StreamId,
 
